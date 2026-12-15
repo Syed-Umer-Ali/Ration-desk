@@ -1,7 +1,7 @@
 # Spec: Distribution day
 
 - Feature: 03 Distribution (R16 to R21)
-- Status: Checked
+- Status: Done
 
 > A spec says WHAT and WHY. Do not write code, file names or libraries here.
 

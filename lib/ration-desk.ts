@@ -112,6 +112,45 @@ function getPackage(members: number): Record<Item, number> {
   return { ...(members <= 4 ? PACKAGES.Small : PACKAGES.Large) };
 }
 
+const DISTRIBUTION_ERRORS = {
+  notRegistered: "This CNIC is not registered.",
+  review: "This family is under review. A supervisor must check it before ration can be given.",
+  notEligible: "This family is not eligible for ration.",
+  invalidDate: "Date must be a real date in the form YYYY-MM-DD.",
+  alreadyReceived: (month: string) => `This family already received ration for ${month}.`,
+  notEnoughStock: (items: Item[]) =>
+    `Not enough stock for: ${items.map((item) => ITEM_LABELS[item]).join(", ")}.`,
+};
+
+const ITEM_LABELS: Record<Item, string> = {
+  flour: "flour",
+  rice: "rice",
+  sugar: "sugar",
+  oil: "oil",
+  daal: "daal",
+};
+
+/** Checks that a date is a real calendar date written as YYYY-MM-DD. */
+function isValidDate(date: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1) return false;
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  return (
+    parsed.getUTCFullYear() === year &&
+    parsed.getUTCMonth() === month - 1 &&
+    parsed.getUTCDate() === day
+  );
+}
+
+/** R21: slip numbers like R-0001, R-0002, ... */
+function formatSlip(number: number): string {
+  return `R-${String(number).padStart(4, "0")}`;
+}
+
 function emptyStock(): Record<Item, number> {
   return { flour: 0, rice: 0, sugar: 0, oil: 0, daal: 0 };
 }
@@ -251,8 +290,53 @@ export function createRationDesk(saved?: DeskData): RationDesk {
       return ITEMS.filter((item) => data.stock[item] <= LOW_STOCK_LEVEL);
     },
 
-    distribute(_cnic: string, _date: string): Result<{ slip: string; package: Record<Item, number> }> {
-      throw new Error("Not built yet");
+    distribute(cnic: string, date: string): Result<{ slip: string; package: Record<Item, number> }> {
+      const wanted = typeof cnic === "string" ? cnic.trim() : "";
+
+      // R17: the CNIC must be registered.
+      const family = data.families.find((item) => item.cnic === wanted);
+      if (!family) {
+        return { ok: false, error: DISTRIBUTION_ERRORS.notRegistered };
+      }
+
+      // R16: only eligible families get ration.
+      if (family.status === "review") {
+        return { ok: false, error: DISTRIBUTION_ERRORS.review };
+      }
+      if (family.status !== "eligible") {
+        return { ok: false, error: DISTRIBUTION_ERRORS.notEligible };
+      }
+
+      const day = typeof date === "string" ? date.trim() : "";
+      if (!isValidDate(day)) {
+        return { ok: false, error: DISTRIBUTION_ERRORS.invalidDate };
+      }
+
+      // R18: once per calendar month.
+      const month = day.slice(0, 7);
+      const alreadyReceived = data.rations.some(
+        (ration) => ration.cnic === wanted && ration.date.slice(0, 7) === month,
+      );
+      if (alreadyReceived) {
+        return { ok: false, error: DISTRIBUTION_ERRORS.alreadyReceived(month) };
+      }
+
+      // R19: every item must have enough stock before anything changes.
+      const pkg = getPackage(family.members);
+      const missing = ITEMS.filter((item) => data.stock[item] < pkg[item]);
+      if (missing.length > 0) {
+        return { ok: false, error: DISTRIBUTION_ERRORS.notEnoughStock(missing) };
+      }
+
+      // R20, R21: reduce stock, use the next slip number and save the ration.
+      for (const item of ITEMS) {
+        data.stock[item] -= pkg[item];
+      }
+      data.lastSlip += 1;
+      const slip = formatSlip(data.lastSlip);
+      data.rations.push({ slip, cnic: wanted, date: day, package: pkg });
+
+      return { ok: true, slip, package: { ...pkg } };
     },
 
     getMonthlyReport(_month: string): MonthlyReport {
