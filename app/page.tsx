@@ -13,6 +13,7 @@ export default function Home() {
         <Link href="/families">Families</Link>
         <Link href="/stock">Stock</Link>
         <Link href="/distribution">Distribution</Link>
+        <Link href="/report">Report</Link>
       </nav>
 
       <section className="card">
@@ -26,6 +27,9 @@ export default function Home() {
           </li>
           <li>
             <Link href="/distribution">Give monthly ration and see the slip</Link>
+          </li>
+          <li>
+            <Link href="/report">See the monthly report and download it as CSV</Link>
           </li>
         </ul>
       </section>

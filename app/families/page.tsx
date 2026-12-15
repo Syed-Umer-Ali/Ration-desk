@@ -101,6 +101,7 @@ export default function FamiliesPage() {
         <Link href="/families">Families</Link>
         <Link href="/stock">Stock</Link>
         <Link href="/distribution">Distribution</Link>
+        <Link href="/report">Report</Link>
       </nav>
 
       <h1>Families</h1>

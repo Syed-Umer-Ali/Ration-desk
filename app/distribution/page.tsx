@@ -133,6 +133,7 @@ export default function DistributionPage() {
         <Link href="/families">Families</Link>
         <Link href="/stock">Stock</Link>
         <Link href="/distribution">Distribution</Link>
+        <Link href="/report">Report</Link>
       </nav>
 
       <h1>Distribution day</h1>
