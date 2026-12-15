@@ -115,6 +115,42 @@ button.secondary:hover {
   background: #47505c;
 }
 
+button:disabled {
+  background: #9aa4b1;
+  cursor: not-allowed;
+}
+
+.report-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 14px;
+}
+
+.report-toolbar label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.9rem;
+  font-weight: bold;
+}
+
+.report-toolbar input {
+  font: inherit;
+  font-weight: normal;
+  padding: 7px 9px;
+  border: 1px solid #b9c2cd;
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+.big-number {
+  font-size: 2.4rem;
+  font-weight: bold;
+  margin: 0;
+  color: #0b5cad;
+}
+
 .message {
   margin: 14px 0 0;
   padding: 10px 12px;

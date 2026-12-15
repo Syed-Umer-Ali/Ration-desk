@@ -60,3 +60,4 @@ The lead's tests use these. They are written in `lib/ration-desk.ts`.
 - Keep every name, input and output in `lib/ration-desk.ts`. Build the insides only.
 - `lib/ration-desk.ts` holds the rules only. No React, no localStorage, no database code in it.
 - If a change card adds a new input, add it to `lib/ration-desk.ts` and to this list.
+- Added in Feature 4: `reportToCsv(month, report)` turns a `MonthlyReport` into CSV text (R26).

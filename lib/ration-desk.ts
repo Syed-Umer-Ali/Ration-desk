@@ -151,6 +151,50 @@ function formatSlip(number: number): string {
   return `R-${String(number).padStart(4, "0")}`;
 }
 
+const ITEM_UNITS: Record<Item, string> = {
+  flour: "kg",
+  rice: "kg",
+  sugar: "kg",
+  oil: "litres",
+  daal: "kg",
+};
+
+function csvCell(value: string | number): string {
+  const text = String(value);
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+/** R26: turns a monthly report into CSV text with the rows described in the spec. */
+export function reportToCsv(month: string, report: MonthlyReport): string {
+  const rows: (string | number)[][] = [];
+
+  rows.push(["Ration Desk monthly report", month]);
+  rows.push(["Families served", report.familiesServed]);
+  rows.push([]);
+
+  rows.push(["Families served by area"]);
+  rows.push(["Area", "Families"]);
+  for (const area of AREAS) {
+    rows.push([area, report.byArea[area] ?? 0]);
+  }
+  rows.push([]);
+
+  rows.push(["Stock used"]);
+  rows.push(["Item", "Unit", "Quantity used"]);
+  for (const item of ITEMS) {
+    rows.push([item, ITEM_UNITS[item], report.stockUsed[item] ?? 0]);
+  }
+  rows.push([]);
+
+  rows.push(["Eligible families not served"]);
+  rows.push(["CNIC"]);
+  for (const cnic of report.notServed) {
+    rows.push([cnic]);
+  }
+
+  return rows.map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
+}
+
 function emptyStock(): Record<Item, number> {
   return { flour: 0, rice: 0, sugar: 0, oil: 0, daal: 0 };
 }
@@ -339,8 +383,45 @@ export function createRationDesk(saved?: DeskData): RationDesk {
       return { ok: true, slip, package: { ...pkg } };
     },
 
-    getMonthlyReport(_month: string): MonthlyReport {
-      throw new Error("Not built yet");
+    getMonthlyReport(month: string): MonthlyReport {
+      const wantedMonth = typeof month === "string" ? month.trim() : "";
+      const rations = data.rations.filter(
+        (ration) => typeof ration.date === "string" && ration.date.slice(0, 7) === wantedMonth,
+      );
+      const servedCnics = new Set(rations.map((ration) => ration.cnic));
+
+      const byArea: Record<Area, number> = {
+        "Naya Nazimabad": 0,
+        Orangi: 0,
+        Korangi: 0,
+        Lyari: 0,
+        Malir: 0,
+      };
+
+      const stockUsed = emptyStock();
+      for (const ration of rations) {
+        const family = data.families.find((item) => item.cnic === ration.cnic);
+        if (family && isArea(family.area)) {
+          byArea[family.area] += 1;
+        }
+        for (const item of ITEMS) {
+          const amount = ration.package?.[item];
+          if (typeof amount === "number" && Number.isFinite(amount)) {
+            stockUsed[item] += amount;
+          }
+        }
+      }
+
+      const notServed = data.families
+        .filter((family) => family.status === "eligible" && !servedCnics.has(family.cnic))
+        .map((family) => family.cnic);
+
+      return {
+        familiesServed: servedCnics.size,
+        byArea,
+        stockUsed,
+        notServed,
+      };
     },
 
     getData(): DeskData {
