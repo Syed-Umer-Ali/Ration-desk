@@ -11,6 +11,7 @@ export default function Home() {
 
       <nav className="menu" aria-label="Main menu">
         <Link href="/families">Families</Link>
+        <Link href="/stock">Stock</Link>
       </nav>
 
       <section className="card">
@@ -18,6 +19,9 @@ export default function Home() {
         <ul className="home-links">
           <li>
             <Link href="/families">Register a family and see its status</Link>
+          </li>
+          <li>
+            <Link href="/stock">Add stock and see which items are running low</Link>
           </li>
         </ul>
       </section>

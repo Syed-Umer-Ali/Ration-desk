@@ -93,6 +93,25 @@ const FAMILY_ERRORS = {
   duplicate: "This CNIC is already registered.",
 };
 
+const STOCK_ERRORS = {
+  item: "Item must be one of: flour, rice, sugar, oil, daal.",
+  quantity: "Quantity must be a whole number above 0.",
+};
+
+/** R14: an item is running low when its stock is 10 or less. */
+const LOW_STOCK_LEVEL = 10;
+
+/** R13: the two ration packages. */
+const PACKAGES: Record<"Small" | "Large", Record<Item, number>> = {
+  Small: { flour: 10, rice: 5, sugar: 2, oil: 2, daal: 2 },
+  Large: { flour: 20, rice: 10, sugar: 4, oil: 4, daal: 4 },
+};
+
+/** R13: families of 1 to 4 members get Small, 5 or more get Large. */
+function getPackage(members: number): Record<Item, number> {
+  return { ...(members <= 4 ? PACKAGES.Small : PACKAGES.Large) };
+}
+
 function emptyStock(): Record<Item, number> {
   return { flour: 0, rice: 0, sugar: 0, oil: 0, daal: 0 };
 }
@@ -212,16 +231,24 @@ export function createRationDesk(saved?: DeskData): RationDesk {
       return family ? { ...family } : undefined;
     },
 
-    addStock(_item: string, _quantity: number): Result {
-      throw new Error("Not built yet");
+    addStock(item: string, quantity: number): Result {
+      if (!isItem(item)) {
+        return { ok: false, error: STOCK_ERRORS.item };
+      }
+      if (!Number.isInteger(quantity) || quantity <= 0) {
+        return { ok: false, error: STOCK_ERRORS.quantity };
+      }
+
+      data.stock[item] += quantity;
+      return { ok: true };
     },
 
     getStock(): Record<Item, number> {
-      throw new Error("Not built yet");
+      return { ...data.stock };
     },
 
     getLowStockItems(): Item[] {
-      throw new Error("Not built yet");
+      return ITEMS.filter((item) => data.stock[item] <= LOW_STOCK_LEVEL);
     },
 
     distribute(_cnic: string, _date: string): Result<{ slip: string; package: Record<Item, number> }> {
