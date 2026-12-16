@@ -1,6 +1,6 @@
-# Ration Desk
+﻿# Ration Desk
 
-**Live app:** (add your Vercel link here)
+**Live app:** https://ration-desk-livid.vercel.app
 
 ## What it does
 A web app for a welfare desk in Karachi. Volunteers register families and the desk decides if a family is eligible, add stock for five ration items with a low-stock warning, give each eligible family its monthly ration with a slip number, and see a monthly report that can be downloaded as CSV. Families, stock and rations are saved in a Neon Postgres database, so every device sees the same desk and clearing the browser changes nothing.
