@@ -1,7 +1,7 @@
 ﻿# Spec: Real database (Level 2)
 
 - Feature: 05 Real database (optional level 2, R27 and R28)
-- Status: Checked
+- Status: Done
 
 > A spec says WHAT and WHY. Do not write code, file names or libraries here.
 

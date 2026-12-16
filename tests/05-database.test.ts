@@ -162,6 +162,10 @@ describe("Real database mapping (R27, R28)", () => {
       package: pack,
     });
 
+    // Some Postgres drivers hand back a DATE column as a Date at local midnight.
+    const dateRow = { ...rationRow, ration_date: new Date(2026, 11, 31) as unknown as string };
+    expect(rowToRation(dateRow).date).toBe("2026-12-31");
+
     const large = rationToRow("R-0008", family.cnic, "2027-01-01", {
       flour: 20,
       rice: 10,
@@ -192,7 +196,8 @@ describe("Real database mapping (R27, R28)", () => {
     if (december.ok) {
       expect(december.slip).toBe("R-0004");
     }
-    expect(desk.getStock().flour).toBe(80);
+    // The stock rows are the current stock (after November's ration), so only December's package is taken.
+    expect(desk.getStock().flour).toBe(90);
     expect(desk.getMonthlyReport("2026-12").familiesServed).toBe(1);
     expect(desk.getMonthlyReport("2026-11").familiesServed).toBe(1);
   });

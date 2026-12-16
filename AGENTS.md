@@ -61,6 +61,7 @@ The lead's tests use these. They are written in `lib/ration-desk.ts`.
 - `lib/ration-desk.ts` holds the rules only. No React, no localStorage, no database code in it.
 - If a change card adds a new input, add it to `lib/ration-desk.ts` and to this list.
 - Added in Feature 4: `reportToCsv(month, report)` turns a `MonthlyReport` into CSV text (R26).
+- Added in Level 2 (Feature 5, R27 and R28): `lib/ration-desk.ts` still holds rules only and has no database code. `db/schema.sql` holds the tables (safe to run twice), `lib/db-map.ts` maps database rows to the rules' data, `lib/db.ts` is the server-only Neon connection with transactions, and `app/actions.ts` holds the server actions the screens call. Screens never use localStorage any more; the real `DATABASE_URL` lives only in `.env.local` and Vercel settings.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

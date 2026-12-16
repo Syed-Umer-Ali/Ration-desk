@@ -1,19 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { loadReport } from "@/app/actions";
 import {
   AREAS,
   ITEMS,
-  createRationDesk,
   maskCnic,
   reportToCsv,
+  type Family,
   type Item,
   type MonthlyReport,
-  type RationDesk,
 } from "@/lib/ration-desk";
-
-const STORAGE_KEY = "ration-desk-data";
 
 const ITEM_LABELS: Record<Item, string> = {
   flour: "Flour",
@@ -37,33 +35,34 @@ function currentMonthString(): string {
 }
 
 export default function ReportPage() {
-  const deskRef = useRef<RationDesk | null>(null);
   const [ready, setReady] = useState(false);
   const [month, setMonth] = useState("");
   const [report, setReport] = useState<MonthlyReport | null>(null);
+  const [families, setFamilies] = useState<Family[]>([]);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadMonth = useCallback(async (value: string) => {
+    const result = await loadReport(value);
+    if (result.ok) {
+      setReport(result.report);
+      setFamilies(result.families);
+      setError(null);
+    } else {
+      setReport(null);
+      setError(result.error);
+    }
+  }, []);
 
   useEffect(() => {
-    let saved: unknown = undefined;
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      saved = raw ? JSON.parse(raw) : undefined;
-    } catch {
-      saved = undefined;
-    }
-    const desk = createRationDesk(saved);
-    deskRef.current = desk;
     const thisMonth = currentMonthString();
     setMonth(thisMonth);
-    setReport(desk.getMonthlyReport(thisMonth));
-    setReady(true);
-  }, []);
+    void loadMonth(thisMonth).finally(() => setReady(true));
+  }, [loadMonth]);
 
   function handleMonthChange(value: string) {
     setMonth(value);
-    const desk = deskRef.current;
-    if (desk) {
-      setReport(desk.getMonthlyReport(value));
-    }
+    setReady(false);
+    void loadMonth(value).finally(() => setReady(true));
   }
 
   function handleDownload() {
@@ -78,6 +77,11 @@ export default function ReportPage() {
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
+  }
+
+  function familyName(cnic: string): string {
+    const family = families.find((item) => item.cnic === cnic);
+    return family ? family.name : "Unknown family";
   }
 
   return (
@@ -110,11 +114,16 @@ export default function ReportPage() {
             Download CSV
           </button>
         </div>
+        {error ? (
+          <p className="message error" role="alert">
+            {error}
+          </p>
+        ) : null}
       </section>
 
       {!ready || !report ? (
         <section className="card">
-          <p className="muted">Loading...</p>
+          <p className="muted">{error ? "Report could not be loaded." : "Loading..."}</p>
         </section>
       ) : (
         <>
@@ -186,15 +195,12 @@ export default function ReportPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {report.notServed.map((cnic) => {
-                      const family = deskRef.current?.getFamily(cnic);
-                      return (
-                        <tr key={cnic}>
-                          <td>{family ? family.name : "Unknown family"}</td>
-                          <td>{maskCnic(cnic)}</td>
-                        </tr>
-                      );
-                    })}
+                    {report.notServed.map((cnic) => (
+                      <tr key={cnic}>
+                        <td>{familyName(cnic)}</td>
+                        <td>{maskCnic(cnic)}</td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>
