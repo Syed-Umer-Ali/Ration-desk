@@ -1,15 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import {
-  ITEMS,
-  createRationDesk,
-  type Item,
-  type RationDesk,
-} from "@/lib/ration-desk";
-
-const STORAGE_KEY = "ration-desk-data";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { addStock, loadStock } from "@/app/actions";
+import { ITEMS, type Item } from "@/lib/ration-desk";
 
 const ITEM_LABELS: Record<Item, string> = {
   flour: "Flour",
@@ -36,68 +30,54 @@ function emptyStock(): Record<Item, number> {
   return { flour: 0, rice: 0, sugar: 0, oil: 0, daal: 0 };
 }
 
-function readStock(desk: RationDesk): Record<Item, number> {
-  try {
-    return desk.getStock();
-  } catch {
-    return emptyStock();
-  }
-}
-
-function saveDesk(desk: RationDesk) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(desk.getData()));
-  } catch {
-    // The browser could not save. The page still works for now.
-  }
-}
-
 export default function StockPage() {
-  const deskRef = useRef<RationDesk | null>(null);
   const [stock, setStock] = useState<Record<Item, number>>(emptyStock());
   const [lowItems, setLowItems] = useState<Item[]>([]);
   const [ready, setReady] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   const [item, setItem] = useState<Item>("flour");
   const [quantity, setQuantity] = useState("");
   const [message, setMessage] = useState<{ kind: "success" | "error"; text: string } | null>(null);
 
-  useEffect(() => {
-    let saved: unknown = undefined;
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      saved = raw ? JSON.parse(raw) : undefined;
-    } catch {
-      saved = undefined;
+  const refresh = useCallback(async () => {
+    const result = await loadStock();
+    if (result.ok) {
+      setStock(result.stock);
+      setLowItems(result.low);
+    } else {
+      setMessage({ kind: "error", text: result.error });
     }
-    const desk = createRationDesk(saved);
-    deskRef.current = desk;
-    setStock(readStock(desk));
-    setLowItems(desk.getLowStockItems());
     setReady(true);
   }, []);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const desk = deskRef.current;
-    if (!desk) return;
+    if (saving) return;
+    setSaving(true);
+    try {
+      const amount = quantity.trim() === "" ? NaN : Number(quantity);
+      const result = await addStock(item, amount);
 
-    const amount = quantity.trim() === "" ? NaN : Number(quantity);
-    const result = desk.addStock(item, amount);
+      if (!result.ok) {
+        setMessage({ kind: "error", text: result.error });
+        return;
+      }
 
-    if (!result.ok) {
-      setMessage({ kind: "error", text: result.error });
-      return;
+      setStock(result.stock);
+      setLowItems(result.low);
+      setMessage({
+        kind: "success",
+        text: `Added ${amount} ${ITEM_UNITS[item]} of ${ITEM_LABELS[item].toLowerCase()}.`,
+      });
+      setQuantity("");
+    } finally {
+      setSaving(false);
     }
-
-    saveDesk(desk);
-    setStock(readStock(desk));
-    setLowItems(desk.getLowStockItems());
-    setMessage({
-      kind: "success",
-      text: `Added ${amount} ${ITEM_UNITS[item]} of ${ITEM_LABELS[item].toLowerCase()}.`,
-    });
-    setQuantity("");
   }
 
   return (
@@ -144,7 +124,9 @@ export default function StockPage() {
             </label>
           </div>
 
-          <button type="submit">Add stock</button>
+          <button type="submit" disabled={saving}>
+            Add stock
+          </button>
         </form>
 
         {message ? (

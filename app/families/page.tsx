@@ -1,17 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import {
-  AREAS,
-  createRationDesk,
-  maskCnic,
-  type Family,
-  type RationDesk,
-  type Status,
-} from "@/lib/ration-desk";
-
-const STORAGE_KEY = "ration-desk-data";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { loadFamilies, registerFamily } from "@/app/actions";
+import { AREAS, maskCnic, type Family, type Status } from "@/lib/ration-desk";
 
 const STATUS_LABELS: Record<Status, string> = {
   eligible: "Eligible",
@@ -19,23 +11,10 @@ const STATUS_LABELS: Record<Status, string> = {
   not_eligible: "Not eligible",
 };
 
-function readFamilies(desk: RationDesk): Family[] {
-  const data = desk.getData() as { families?: Family[] } | undefined;
-  return Array.isArray(data?.families) ? data.families : [];
-}
-
-function saveDesk(desk: RationDesk) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(desk.getData()));
-  } catch {
-    // The browser could not save (for example private mode). The page still works for now.
-  }
-}
-
 export default function FamiliesPage() {
-  const deskRef = useRef<RationDesk | null>(null);
   const [families, setFamilies] = useState<Family[]>([]);
   const [ready, setReady] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   const [name, setName] = useState("");
   const [cnic, setCnic] = useState("");
@@ -45,53 +24,55 @@ export default function FamiliesPage() {
   const [income, setIncome] = useState("");
   const [message, setMessage] = useState<{ kind: "success" | "error"; text: string } | null>(null);
 
-  useEffect(() => {
-    let saved: unknown = undefined;
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      saved = raw ? JSON.parse(raw) : undefined;
-    } catch {
-      saved = undefined;
+  const refresh = useCallback(async () => {
+    const result = await loadFamilies();
+    if (result.ok) {
+      setFamilies(result.families);
+    } else {
+      setMessage({ kind: "error", text: result.error });
     }
-    const desk = createRationDesk(saved);
-    deskRef.current = desk;
-    setFamilies(readFamilies(desk));
     setReady(true);
   }, []);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const desk = deskRef.current;
-    if (!desk) return;
+    if (saving) return;
+    setSaving(true);
+    try {
+      const membersNumber = members.trim() === "" ? NaN : Number(members);
+      const incomeNumber = income.trim() === "" ? NaN : Number(income);
 
-    const membersNumber = members.trim() === "" ? NaN : Number(members);
-    const incomeNumber = income.trim() === "" ? NaN : Number(income);
+      const result = await registerFamily({
+        name,
+        cnic,
+        phone,
+        area,
+        members: membersNumber,
+        income: incomeNumber,
+      });
 
-    const result = desk.registerFamily({
-      name,
-      cnic,
-      phone,
-      area,
-      members: membersNumber,
-      income: incomeNumber,
-    });
+      if (!result.ok) {
+        setMessage({ kind: "error", text: result.error });
+        return;
+      }
 
-    if (!result.ok) {
-      setMessage({ kind: "error", text: result.error });
-      return;
+      setMessage({
+        kind: "success",
+        text: `Family registered. Status: ${STATUS_LABELS[result.status]}.`,
+      });
+      setName("");
+      setCnic("");
+      setPhone("");
+      setMembers("1");
+      setIncome("");
+      await refresh();
+    } finally {
+      setSaving(false);
     }
-
-    saveDesk(desk);
-    setFamilies(readFamilies(desk));
-    setMessage({
-      kind: "success",
-      text: `Family registered. Status: ${STATUS_LABELS[result.status]}.`,
-    });
-    setName("");
-    setCnic("");
-    setPhone("");
-    setMembers("1");
-    setIncome("");
   }
 
   return (
@@ -179,7 +160,9 @@ export default function FamiliesPage() {
             </label>
           </div>
 
-          <button type="submit">Register</button>
+          <button type="submit" disabled={saving}>
+            Register
+          </button>
         </form>
 
         {message ? (

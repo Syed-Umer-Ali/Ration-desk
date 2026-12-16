@@ -1,16 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import {
-  ITEMS,
-  createRationDesk,
-  maskCnic,
-  type Item,
-  type RationDesk,
-} from "@/lib/ration-desk";
-
-const STORAGE_KEY = "ration-desk-data";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { giveRation, loadStock } from "@/app/actions";
+import { ITEMS, maskCnic, type Item } from "@/lib/ration-desk";
 
 const ITEM_LABELS: Record<Item, string> = {
   flour: "Flour",
@@ -50,80 +43,64 @@ function todayString(): string {
   return `${now.getFullYear()}-${month}-${day}`;
 }
 
-function readStock(desk: RationDesk): Record<Item, number> {
-  try {
-    return desk.getStock();
-  } catch {
-    return emptyStock();
-  }
-}
-
-function saveDesk(desk: RationDesk) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(desk.getData()));
-  } catch {
-    // The browser could not save. The page still works for now.
-  }
-}
-
 export default function DistributionPage() {
-  const deskRef = useRef<RationDesk | null>(null);
   const [ready, setReady] = useState(false);
   const [stock, setStock] = useState<Record<Item, number>>(emptyStock());
   const [lowItems, setLowItems] = useState<Item[]>([]);
+  const [stockError, setStockError] = useState<string | null>(null);
 
   const [cnic, setCnic] = useState("");
   const [date, setDate] = useState("");
   const [slip, setSlip] = useState<Slip | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    let saved: unknown = undefined;
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      saved = raw ? JSON.parse(raw) : undefined;
-    } catch {
-      saved = undefined;
+  const refreshStock = useCallback(async () => {
+    const result = await loadStock();
+    if (result.ok) {
+      setStock(result.stock);
+      setLowItems(result.low);
+      setStockError(null);
+    } else {
+      setStockError(result.error);
     }
-    const desk = createRationDesk(saved);
-    deskRef.current = desk;
-    setStock(readStock(desk));
-    setLowItems(desk.getLowStockItems());
-    setDate(todayString());
-    setReady(true);
   }, []);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  useEffect(() => {
+    setDate(todayString());
+    setReady(true);
+    void refreshStock();
+  }, [refreshStock]);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const desk = deskRef.current;
-    if (!desk) return;
+    if (saving) return;
+    setSaving(true);
+    try {
+      const result = await giveRation(cnic, date);
+      await refreshStock();
 
-    const result = desk.distribute(cnic, date);
-    setStock(readStock(desk));
-    setLowItems(desk.getLowStockItems());
+      if (!result.ok) {
+        setSlip(null);
+        setError(result.error);
+        return;
+      }
 
-    if (!result.ok) {
-      setSlip(null);
-      setError(result.error);
-      return;
-    }
-
-    saveDesk(desk);
-    const family = desk.getFamily(cnic);
-    setError(null);
-    if (family) {
+      setError(null);
       setSlip({
         slip: result.slip,
-        name: family.name,
-        cnic: maskCnic(family.cnic),
-        area: family.area,
+        name: result.family.name,
+        cnic: maskCnic(result.family.cnic),
+        area: result.family.area,
         date: date.trim(),
-        packageName: family.members <= 4 ? "Small" : "Large",
-        members: family.members,
+        packageName: result.family.members <= 4 ? "Small" : "Large",
+        members: result.family.members,
         amounts: result.package,
       });
+      setCnic("");
+    } finally {
+      setSaving(false);
     }
-    setCnic("");
   }
 
   return (
@@ -162,7 +139,9 @@ export default function DistributionPage() {
             </label>
           </div>
 
-          <button type="submit">Give ration</button>
+          <button type="submit" disabled={saving}>
+            Give ration
+          </button>
         </form>
 
         {error ? (
@@ -219,6 +198,10 @@ export default function DistributionPage() {
         <h2>Stock after distribution</h2>
         {!ready ? (
           <p className="muted">Loading...</p>
+        ) : stockError ? (
+          <p className="message error" role="alert">
+            {stockError}
+          </p>
         ) : (
           <>
             {lowItems.length > 0 ? (
